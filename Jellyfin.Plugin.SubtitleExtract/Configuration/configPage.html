@@ -4,7 +4,7 @@
     <title>Jellyfin Subtitle Extractor</title>
 </head>
 <body>
-<div data-role="page" class="page type-interior pluginConfigurationPage subsExtractorConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox,emby-linkbutton">
+<div data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox,emby-linkbutton" data-controller="__plugin/subtitleextractjs">
 
     <div data-role="content">
         <div class="content-primary">
@@ -83,116 +83,6 @@
         </div>
     </div>
 
-    <script type="text/javascript">
-        function generateCheckboxList(page, items, selectedItems, containerId) {
-            const container = page.querySelector('#' + containerId);
-            const fragment = document.createDocumentFragment();
-            for (const item of items) {
-                const label = document.createElement("label");
-                label.className = "emby-checkbox-label";
-                label.innerHTML = '<input type="checkbox" is="emby-checkbox"' + (selectedItems.includes(item.Value) ? " checked" : "") + ' value="' + item.Value + '"><span class="checkboxLabel">' + item.Text + '</span>';
-                fragment.appendChild(label);
-            }
-            container.innerHTML = "";
-            container.appendChild(fragment);
-        }
-
-        async function populateLibraries(page, config) {
-            const response = await window.ApiClient.getVirtualFolders();
-            const tvLibraries = response.filter((item) => item.CollectionType === undefined || item.CollectionType === "tvshows" || item.CollectionType === "movies");
-            const libraryNames = tvLibraries.map(lib => ({ Value: lib.Name, Text: lib.Name }));
-            generateCheckboxList(page, libraryNames, config.SelectedSubtitlesLibraries, "librarySubtitlesCheckboxes");
-            generateCheckboxList(page, libraryNames, config.SelectedAttachmentsLibraries, "libraryAttachmentsCheckboxes");
-        }
-
-        function toggleMode(page, isAdvanced) {
-            const easyModeSection = page.querySelector('#easyModeSection');
-            const codecsDetails = page.querySelector('#codecsDetails');
-
-            if (isAdvanced) {
-                easyModeSection.style.display = 'none';
-                codecsDetails.style.display = 'block';
-            } else {
-                easyModeSection.style.display = 'block';
-                codecsDetails.style.display = 'none';
-            }
-        }
-
-        (function () {
-
-            var pluginId = "CD893C24-B59E-4060-87B2-184070E1BF68";
-
-            // The dashboard caches views: a restored view gets pageshow again without
-            // this script re-running, while a fresh load inserts a new page element and
-            // runs it again. An older cached copy (e.g. reached via a different query
-            // string) may still be in the DOM, so bind only to a page not yet bound.
-            const page = document.querySelector('.subsExtractorConfigurationPage:not([data-listeners-bound])');
-            if (!page) {
-                return;
-            }
-            page.dataset.listenersBound = 'true';
-
-            page.addEventListener('pageshow', function () {
-
-                Dashboard.showLoadingMsg();
-
-                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
-                    populateLibraries(page, config);
-
-                    page.querySelector('#chkEnableDuringScan').checked = !!config.ExtractionDuringLibraryScan;
-                    page.querySelector('#chkTextSubtitles').checked = !!config.IncludeTextSubtitles;
-                    page.querySelector('#chkGraphicalSubtitles').checked = !!config.IncludeGraphicalSubtitles;
-                    page.querySelector('#chkAdvancedMode').checked = !!config.IsAdvancedMode;
-
-                    generateCheckboxList(page, config.AllSubtitleCodecs, config.SelectedCodecs, "includedCodecsCheckboxes");
-
-                    const isAdvanced = config.IsAdvancedMode === true;
-                    toggleMode(page, isAdvanced);
-
-                    Dashboard.hideLoadingMsg();
-                });
-            });
-
-            page.querySelector('.extractorConfigurationForm').addEventListener('submit', function (e) {
-                e.preventDefault();
-
-                Dashboard.showLoadingMsg();
-
-                const form = e.currentTarget;
-
-                ApiClient.getPluginConfiguration(pluginId).then(function (config) {
-                    config.ExtractionDuringLibraryScan = form.querySelector('#chkEnableDuringScan').checked;
-                    config.IncludeTextSubtitles = form.querySelector('#chkTextSubtitles').checked;
-                    config.IncludeGraphicalSubtitles = form.querySelector('#chkGraphicalSubtitles').checked;
-                    config.IsAdvancedMode = form.querySelector('#chkAdvancedMode').checked;
-                    config.SelectedSubtitlesLibraries = getChecked(form, 'librarySubtitlesCheckboxes');
-                    config.SelectedAttachmentsLibraries = getChecked(form, 'libraryAttachmentsCheckboxes');
-                    config.SelectedCodecs = getChecked(form, 'includedCodecsCheckboxes');
-
-                    ApiClient.updatePluginConfiguration(pluginId, config).then(Dashboard.processPluginConfigurationUpdateResult);
-                });
-            });
-
-            page.querySelector('#chkAdvancedMode').addEventListener('change', function (e) {
-                const isAdvanced = e.target.checked;
-                toggleMode(page, isAdvanced);
-            });
-
-        })();
-
-        function getChecked(root, wrapperId)
-        {
-            const nodes = root.querySelector('#' + wrapperId).querySelectorAll('input:checked');
-            let values = [];
-
-            for (const node of nodes)
-            {
-                values.push(node.value);
-            }
-
-            return values;
-        }
-    </script>
 </div>
 </body>
 </html>
