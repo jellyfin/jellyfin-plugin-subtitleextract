@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.SubtitleExtract.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
@@ -87,29 +88,60 @@ public class AttachmentExtractionProvider : ICustomMetadataProvider<Episode>,
 
         if (config.ExtractionDuringLibraryScan)
         {
-            _logger.LogDebug("Extracting attachments for: {Video}", item.Path);
-            foreach (var mediaSource in item.GetMediaSources(false))
+            if (config.ScanBehavior == LibraryScanBehavior.Blocking)
             {
-                var streams = mediaSource.MediaStreams.Where(i => i.Type == MediaStreamType.Subtitle).ToList();
-                var mksStreams = streams.Where(i => !string.IsNullOrEmpty(i.Path) && i.Path.EndsWith(".mks", StringComparison.OrdinalIgnoreCase)).ToList();
-                var mksPaths = mksStreams.Select(i => i.Path).ToList();
-                if (mksPaths.Count > 0)
-                {
-                    foreach (var path in mksPaths)
-                    {
-                        await _extractor.ExtractAllAttachments(path, mediaSource, cancellationToken).ConfigureAwait(false);
-                    }
-                }
-
-                if (streams.Count != mksStreams.Count)
-                {
-                    await _extractor.ExtractAllAttachments(mediaSource.Path, mediaSource, cancellationToken).ConfigureAwait(false);
-                }
+                await ExtractAttachments(item, cancellationToken).ConfigureAwait(false);
             }
-
-            _logger.LogDebug("Finished attachment extraction for: {Video}", item.Path);
+            else
+            {
+                var extractionTask = ExtractionQueue.RunAsync(
+                    token => ExtractAttachments(item, token),
+                    cancellationToken);
+                _ = ObserveBackgroundExtraction(extractionTask, item.Path, cancellationToken);
+            }
         }
 
         return ItemUpdateType.None;
+    }
+
+    private async Task ExtractAttachments(BaseItem item, CancellationToken cancellationToken)
+    {
+        _logger.LogDebug("Extracting attachments for: {Video}", item.Path);
+        foreach (var mediaSource in item.GetMediaSources(false))
+        {
+            var streams = mediaSource.MediaStreams.Where(i => i.Type == MediaStreamType.Subtitle).ToList();
+            var mksStreams = streams.Where(i => !string.IsNullOrEmpty(i.Path) && i.Path.EndsWith(".mks", StringComparison.OrdinalIgnoreCase)).ToList();
+            var mksPaths = mksStreams.Select(i => i.Path).ToList();
+            if (mksPaths.Count > 0)
+            {
+                foreach (var path in mksPaths)
+                {
+                    await _extractor.ExtractAllAttachments(path, mediaSource, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            if (streams.Count != mksStreams.Count)
+            {
+                await _extractor.ExtractAllAttachments(mediaSource.Path, mediaSource, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        _logger.LogDebug("Finished attachment extraction for: {Video}", item.Path);
+    }
+
+    private async Task ObserveBackgroundExtraction(Task extractionTask, string itemPath, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await extractionTask.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogDebug("Attachment extraction was cancelled for: {Video}", itemPath);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to extract attachments for: {Video}", itemPath);
+        }
     }
 }

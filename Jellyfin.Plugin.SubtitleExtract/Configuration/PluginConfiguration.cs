@@ -48,6 +48,11 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool ExtractionDuringLibraryScan { get; set; } = false;
 
     /// <summary>
+    /// Gets or sets the behavior used for extraction during a library scan.
+    /// </summary>
+    public LibraryScanBehavior ScanBehavior { get; set; } = LibraryScanBehavior.Blocking;
+
+    /// <summary>
     /// Gets or sets the list of selected libraries to extract subtitles from (empty means all).
     /// </summary>
     public string[] SelectedSubtitlesLibraries { get; set; } = [];

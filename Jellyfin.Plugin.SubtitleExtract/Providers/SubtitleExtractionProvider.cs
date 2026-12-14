@@ -1,5 +1,7 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.SubtitleExtract.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
@@ -83,16 +85,47 @@ public class SubtitleExtractionProvider : ICustomMetadataProvider<Episode>,
         var config = SubtitleExtractPlugin.Current!.Configuration;
         if (config.ExtractionDuringLibraryScan)
         {
-            _logger.LogDebug("Extracting subtitles for: {Video}", item.Path);
-
-            foreach (var mediaSource in item.GetMediaSources(false))
+            if (config.ScanBehavior == LibraryScanBehavior.Blocking)
             {
-                await _encoder.ExtractAllExtractableSubtitles(mediaSource, cancellationToken).ConfigureAwait(false);
+                await ExtractSubtitles(item, cancellationToken).ConfigureAwait(false);
             }
-
-            _logger.LogDebug("Finished subtitle extraction for: {Video}", item.Path);
+            else
+            {
+                var extractionTask = ExtractionQueue.RunAsync(
+                    token => ExtractSubtitles(item, token),
+                    cancellationToken);
+                _ = ObserveBackgroundExtraction(extractionTask, item.Path, cancellationToken);
+            }
         }
 
         return ItemUpdateType.None;
+    }
+
+    private async Task ExtractSubtitles(BaseItem item, CancellationToken cancellationToken)
+    {
+        _logger.LogDebug("Extracting subtitles for: {Video}", item.Path);
+
+        foreach (var mediaSource in item.GetMediaSources(false))
+        {
+            await _encoder.ExtractAllExtractableSubtitles(mediaSource, cancellationToken).ConfigureAwait(false);
+        }
+
+        _logger.LogDebug("Finished subtitle extraction for: {Video}", item.Path);
+    }
+
+    private async Task ObserveBackgroundExtraction(Task extractionTask, string itemPath, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await extractionTask.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogDebug("Subtitle extraction was cancelled for: {Video}", itemPath);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to extract subtitles for: {Video}", itemPath);
+        }
     }
 }
