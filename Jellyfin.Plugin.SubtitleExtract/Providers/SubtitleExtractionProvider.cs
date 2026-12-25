@@ -85,7 +85,7 @@ public class SubtitleExtractionProvider : ICustomMetadataProvider<Episode>,
         {
             _logger.LogDebug("Extracting subtitles for: {Video}", item.Path);
 
-            foreach (var mediaSource in item.GetMediaSources(false))
+            foreach (var mediaSource in item.GetMediaSources())
             {
                 await _encoder.ExtractAllExtractableSubtitles(mediaSource, cancellationToken).ConfigureAwait(false);
             }
