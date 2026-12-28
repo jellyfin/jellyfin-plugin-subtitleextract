@@ -88,7 +88,7 @@ public class AttachmentExtractionProvider : ICustomMetadataProvider<Episode>,
         if (config.ExtractionDuringLibraryScan)
         {
             _logger.LogDebug("Extracting attachments for: {Video}", item.Path);
-            foreach (var mediaSource in item.GetMediaSources(false))
+            foreach (var mediaSource in item.GetMediaSources())
             {
                 var streams = mediaSource.MediaStreams.Where(i => i.Type == MediaStreamType.Subtitle).ToList();
                 var mksStreams = streams.Where(i => !string.IsNullOrEmpty(i.Path) && i.Path.EndsWith(".mks", StringComparison.OrdinalIgnoreCase)).ToList();
